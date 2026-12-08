@@ -1959,8 +1959,8 @@ body.virtura-booking-dialog-open {
   }
 
   #brx-header .nav-wrapper a.brxe-block[href^="tel:"] > svg {
-    block-size: 24px;
-    inline-size: 24px;
+    block-size: 22px;
+    inline-size: 22px;
   }
 
   #brx-header .nav-wrapper a.brxe-block[href^="tel:"]:focus-visible {
