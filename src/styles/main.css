@@ -1498,9 +1498,23 @@ body.virtura-booking-dialog-open {
     [data-giga-menu-trigger]
   )
   > .brx-submenu-toggle
-  > :where(a, button) {
+  > :where(a, button),
+#brx-header .nav-wrapper a.brxe-block[href^="tel:"] > .brxe-text-basic {
   position: relative;
   text-decoration: none;
+}
+
+#brx-header .nav-wrapper a.brxe-block[href^="tel:"] {
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (min-width: 992px) and (max-width: 1600px) {
+  #brx-header
+    .nav-wrapper
+    > .brxe-block:has(> .brxe-nav-menu):has(> .brxe-block > a[href^="tel:"]) {
+    column-gap: clamp(24px, calc(24px + (100vw - 1280px) * 0.6), 216px);
+  }
 }
 
 #brx-header .giga-menu-heading,
@@ -1528,6 +1542,7 @@ body.virtura-booking-dialog-open {
   )
   > .brx-submenu-toggle
   > :where(a, button)::after,
+#brx-header .nav-wrapper a.brxe-block[href^="tel:"] > .brxe-text-basic::after,
 #brx-header .giga-menu-heading::after,
 :where(#brx-footer, footer)
   a:not(.btn):not(.footer-btn):not(.bricks-button):not(.brxe-button)::after {
@@ -1570,6 +1585,10 @@ body.virtura-booking-dialog-open {
   )
   > .brx-submenu-toggle
   > :where(a, button):focus-visible::after,
+#brx-header
+  .nav-wrapper
+  a.brxe-block[href^="tel:"]:is(:hover, :focus-visible)
+  > .brxe-text-basic::after,
 #brx-header .giga-menu-heading:is(:hover, :focus-visible)::after,
 :where(#brx-footer, footer)
   a:not(.btn):not(.footer-btn):not(.bricks-button):not(.brxe-button):is(
@@ -1592,6 +1611,7 @@ body.virtura-booking-dialog-open {
     > .menu-item
     > .brx-submenu-toggle
     > :where(a, button)::after,
+  #brx-header .nav-wrapper a.brxe-block[href^="tel:"] > .brxe-text-basic::after,
   #brx-header .giga-menu-heading::after,
   :where(#brx-footer, footer) a::after {
     transition: none;
@@ -1748,14 +1768,24 @@ body.virtura-booking-dialog-open {
   box-sizing: border-box;
   display: grid;
   flex: 0 1 var(--giga-menu-items-width, auto);
-  gap: var(--giga-menu-row-gap) var(--giga-menu-column-gap);
+  gap: var(--giga-menu-row-gap) min(4vw, var(--giga-menu-column-gap));
   grid-template-columns: repeat(
     var(--giga-menu-columns, 4),
     minmax(var(--giga-menu-column-min), max-content)
   );
   justify-content: space-between;
   min-width: 0;
+  overflow-wrap: anywhere;
   width: var(--giga-menu-items-width, auto);
+}
+
+#brx-header.giga-menu-open .giga-menu-items {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+
+#brx-header.giga-menu-open .is-open > .brxe-block:has(+ .giga-menu-items) {
+  min-width: 0;
 }
 
 #brx-header .giga-menu-column {
@@ -1905,6 +1935,45 @@ body.virtura-booking-dialog-open {
   #brx-header .nav-wrapper > .brxe-block {
     align-items: center !important;
     z-index: 1;
+  }
+
+  #brx-header .nav-wrapper:has(a.brxe-block[href^="tel:"]) {
+    padding-block: var(--space-8, 0.8rem);
+  }
+
+  #brx-header
+    .nav-wrapper
+    > .brxe-block:has(> .brxe-nav-menu):has(> .brxe-block > a[href^="tel:"]) {
+    column-gap: var(--space-12, 1.2rem);
+  }
+
+  #brx-header .nav-wrapper .brxe-nav-menu + .brxe-block:has(> a[href^="tel:"]) {
+    order: -1;
+  }
+
+  #brx-header .nav-wrapper a.brxe-block[href^="tel:"] {
+    justify-content: center;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    position: relative;
+  }
+
+  #brx-header .nav-wrapper a.brxe-block[href^="tel:"] > svg {
+    block-size: 24px;
+    inline-size: 24px;
+  }
+
+  #brx-header .nav-wrapper a.brxe-block[href^="tel:"]:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: var(--space-4, 0.4rem);
+  }
+
+  #brx-header .nav-wrapper a.brxe-block[href^="tel:"] > .brxe-text-basic {
+    block-size: 1px;
+    clip-path: inset(50%);
+    inline-size: 1px;
+    overflow: hidden;
+    position: absolute;
   }
 
   #brx-header .nav-text.brxe-nav-menu {
