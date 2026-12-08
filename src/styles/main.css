@@ -2897,26 +2897,20 @@ body.virtura-booking-dialog-open {
   visibility: hidden;
 }
 
-.virtura-hero-video-floating {
+.virtura-hero-video-expanding {
   border-radius: var(--space-16, 1.6rem);
   display: block;
   margin: 0;
   max-width: none;
-  pointer-events: auto;
-  position: fixed;
-  transform: translateZ(0);
+  position: absolute;
   user-select: none;
-  will-change: left, top, width, height, border-radius;
   z-index: 20;
 }
 
 .virtura-hero-video-motion-active {
   isolation: isolate;
+  overflow: clip;
   position: relative;
-}
-
-.virtura-hero-video-motion-docked {
-  overflow: hidden;
 }
 
 .section_category .category-wrapper.virtura-category-stack-ready {

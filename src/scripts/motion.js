@@ -7,10 +7,9 @@ const activeAnimations = [];
 const HERO_MEDIA_SELECTOR = '.section_hero .hero-video:not(.virtura-hero-video-placeholder)';
 const HERO_SECTION_SELECTOR = '.section_hero';
 const HERO_PLACEHOLDER_CLASS = 'virtura-hero-video-placeholder';
-const HERO_FLOATING_CLASS = 'virtura-hero-video-floating';
+const HERO_EXPANDING_CLASS = 'virtura-hero-video-expanding';
 const HERO_ACTIVE_CLASS = 'virtura-hero-video-motion-active';
-const HERO_DOCKED_CLASS = 'virtura-hero-video-motion-docked';
-const HERO_TARGET_OVERSCAN = '6rem';
+const HERO_TARGET_OVERSCAN_REM = 6;
 const MOBILE_L_MEDIA_QUERY = '(max-width: 767px)';
 const CATEGORY_BLOCK_SELECTOR = '.section_category .category-block';
 const CATEGORY_BUTTON_START_BUFFER = 48;
@@ -48,9 +47,6 @@ let removeSmoothScrollListener;
 const mobileLMedia = window.matchMedia(MOBILE_L_MEDIA_QUERY);
 const userAgent = window.navigator.userAgent || '';
 const isFirefox = /Firefox|FxiOS/i.test(userAgent);
-const isSafari = /Safari/i.test(userAgent)
-  && !/Chrome|Chromium|CriOS|Edg|OPR/i.test(userAgent);
-const supportsReliableFixedHeroPin = !isFirefox && !isSafari;
 
 export const getHeroMediaScrollTrigger = () => heroMediaScrollTrigger;
 
@@ -64,59 +60,22 @@ const getHeroMedia = () => document.querySelector(HERO_MEDIA_SELECTOR);
 
 const getHeroSection = (media) => media?.closest(HERO_SECTION_SELECTOR);
 
-// This effect reparents the video to <body> while ScrollTrigger pins the hero.
-// WebKit and Gecko can retain a stale fixed-pin offset after the intro removes
-// its scroll lock. In those engines keep the hero media in normal document
-// flow; all remaining scroll reveals are still initialized.
-const shouldInitHeroMediaScale = () => (
-  !mobileLMedia.matches && supportsReliableFixedHeroPin
-);
-
-const getCssLengthInPixels = (value) => {
-  if (!value) {
-    return 0;
-  }
-
-  const probe = document.createElement('div');
-
-  probe.style.position = 'absolute';
-  probe.style.visibility = 'hidden';
-  probe.style.pointerEvents = 'none';
-  probe.style.width = value;
-
-  document.body.appendChild(probe);
-
-  const width = probe.getBoundingClientRect().width;
-
-  probe.remove();
-
-  return Number.isFinite(width) ? width : 0;
-};
-
-const getHeroTargetRect = (media) => {
-  const overscan = Math.max(0, getCssLengthInPixels(HERO_TARGET_OVERSCAN));
-  const targetWidth = Math.max(1, window.innerWidth + overscan * 2);
-  const targetHeight = Math.max(1, window.innerHeight + overscan * 2);
-  const sourceRect = media.getBoundingClientRect();
-  const video = media instanceof HTMLVideoElement
-    ? media
-    : media.querySelector('video');
-  const sourceWidth = video?.videoWidth || sourceRect.width || targetWidth;
-  const sourceHeight = video?.videoHeight || sourceRect.height || targetHeight;
-  const aspectRatio = sourceWidth / sourceHeight;
-
-  let width = targetWidth;
-  let height = width / aspectRatio;
-
-  if (height < targetHeight) {
-    height = targetHeight;
-    width = height * aspectRatio;
-  }
+const getHeroTargetRect = (source) => {
+  const rootFontSize = window.getComputedStyle(document.documentElement).fontSize;
+  const overscan = HERO_TARGET_OVERSCAN_REM * Number.parseFloat(rootFontSize);
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const aspectRatio = source.width && source.height ? source.width / source.height : 16 / 9;
+  const width = Math.max(
+    viewportWidth + overscan * 2,
+    (viewportHeight + overscan * 2) * aspectRatio,
+  );
+  const height = width / aspectRatio;
 
   return {
     height,
-    left: (window.innerWidth - width) / 2,
-    top: (window.innerHeight - height) / 2,
+    left: (viewportWidth - width) / 2,
+    top: (viewportHeight - height) / 2,
     width,
   };
 };
@@ -416,196 +375,82 @@ const initHeroMediaScale = (gsap, ScrollTrigger) => {
   const media = getHeroMedia();
   const section = getHeroSection(media);
 
-  if (!media || !section || !shouldInitHeroMediaScale()) {
+  if (!media || !section || mobileLMedia.matches || isFirefox) {
     return;
   }
 
-  if (
-    section.dataset.virturaHeroMotionInitialized === 'true'
-    || section.querySelector(`.${HERO_PLACEHOLDER_CLASS}`)
-  ) {
+  if (section.querySelector(`.${HERO_PLACEHOLDER_CLASS}`)) {
     return;
   }
-
-  section.dataset.virturaHeroMotionInitialized = 'true';
 
   const placeholder = document.createElement('div');
-  const nativeVideo = media instanceof HTMLVideoElement
-    ? media
-    : media.querySelector('video');
-
-  placeholder.className = [
-    ...Array.from(media.classList).filter((className) => (
-      className !== HERO_PLACEHOLDER_CLASS
-      && className !== HERO_FLOATING_CLASS
-    )),
-    HERO_PLACEHOLDER_CLASS,
-  ].join(' ');
+  placeholder.className = `${media.className} ${HERO_PLACEHOLDER_CLASS}`;
   placeholder.setAttribute('aria-hidden', 'true');
   media.before(placeholder);
-  media.classList.add(HERO_FLOATING_CLASS);
+  section.classList.add(HERO_ACTIVE_CLASS);
+  media.classList.add(HERO_EXPANDING_CLASS);
 
-  const getSourceBorderRadius = () => window.getComputedStyle(media).borderRadius;
+  let interpolateRect;
 
-  const setMediaFixed = () => {
-    if (media.parentElement !== document.body) {
-      document.body.appendChild(media);
+  const renderMedia = ({ progress }) => {
+    if (interpolateRect) {
+      gsap.set(media, interpolateRect(progress));
+    }
+  };
+
+  const measureMedia = (trigger) => {
+    const parent = media.offsetParent;
+
+    if (!parent) {
+      return;
     }
 
-    section.classList.remove(HERO_DOCKED_CLASS);
-    gsap.set(media, { position: 'fixed' });
-  };
+    const source = placeholder.getBoundingClientRect();
+    const target = getHeroTargetRect(source);
+    const sectionRect = section.getBoundingClientRect();
+    const parentRect = parent.getBoundingClientRect();
+    const originLeft = parentRect.left + parent.clientLeft;
+    const originTop = parentRect.top + parent.clientTop;
 
-  const setMediaToSource = () => {
-    const sourceRect = placeholder.getBoundingClientRect();
-
-    setMediaFixed();
-
-    gsap.set(media, {
-      autoAlpha: 1,
-      borderRadius: getSourceBorderRadius(),
-      height: sourceRect.height,
-      left: sourceRect.left,
-      top: sourceRect.top,
-      width: sourceRect.width,
-    });
-  };
-
-  const setMediaToTarget = () => {
-    const targetRect = getHeroTargetRect(placeholder);
-
-    setMediaFixed();
-
-    gsap.set(media, {
-      autoAlpha: 1,
-      borderRadius: getSourceBorderRadius(),
-      height: targetRect.height,
-      left: targetRect.left,
-      top: targetRect.top,
-      width: targetRect.width,
-    });
-  };
-
-  const activateMedia = () => {
-    section.classList.add(HERO_ACTIVE_CLASS);
-  };
-
-  const showMediaFromSource = () => {
-    activateMedia();
-    setMediaFixed();
-    gsap.set(media, { autoAlpha: 1 });
-  };
-
-  const showMediaFromTarget = () => {
-    activateMedia();
-    setMediaToTarget();
-  };
-
-  const dockMediaInSection = () => {
-    const targetRect = getHeroTargetRect(placeholder);
-
-    activateMedia();
-
-    if (media.parentElement !== section) {
-      section.appendChild(media);
-    }
-
-    section.classList.add(HERO_DOCKED_CLASS);
-
-    gsap.set(media, {
-      autoAlpha: 1,
-      borderRadius: getSourceBorderRadius(),
-      height: targetRect.height,
-      left: targetRect.left,
-      position: 'absolute',
-      top: targetRect.top,
-      width: targetRect.width,
-    });
-  };
-
-  const resetMediaToSource = () => {
-    section.classList.remove(HERO_ACTIVE_CLASS);
-    section.classList.remove(HERO_DOCKED_CLASS);
-    setMediaToSource();
-  };
-
-  setMediaToSource();
-
-  const timeline = gsap.timeline({
-    scrollTrigger: {
-      anticipatePin: 1,
-      end: '+=120%',
-      invalidateOnRefresh: true,
-      onEnter: showMediaFromSource,
-      onEnterBack: showMediaFromTarget,
-      onLeave: dockMediaInSection,
-      onLeaveBack: resetMediaToSource,
-      onRefresh: (self) => {
-        if (self.progress >= 1) {
-          dockMediaInSection();
-          return;
-        }
-
-        if (self.progress <= 0) {
-          resetMediaToSource();
-          return;
-        }
-
-        showMediaFromSource();
+    interpolateRect = gsap.utils.interpolate(
+      {
+        height: source.height,
+        left: source.left - originLeft,
+        top: source.top - originTop,
+        width: source.width,
       },
-      onRefreshInit: setMediaToSource,
-      pin: true,
-      scrub: true,
-      start: 'top top',
-      trigger: section,
-    },
+      {
+        height: target.height,
+        left: target.left - originLeft,
+        top: sectionRect.top + target.top - originTop,
+        width: target.width,
+      },
+    );
+    renderMedia(trigger);
+  };
+
+  // Keep the video in the hero and pin with a transform so WebKit doesn't
+  // inherit a fixed-position offset from the intro's scroll lock.
+  const trigger = ScrollTrigger.create({
+    end: '+=120%',
+    onRefresh: measureMedia,
+    onUpdate: renderMedia,
+    pin: true,
+    pinType: 'transform',
+    start: 'top top',
+    trigger: section,
   });
 
-  heroMediaScrollTrigger = timeline.scrollTrigger;
-
-  timeline.fromTo(
-    media,
-    {
-      borderRadius: () => getSourceBorderRadius(),
-      height: () => placeholder.getBoundingClientRect().height,
-      left: () => placeholder.getBoundingClientRect().left,
-      top: () => placeholder.getBoundingClientRect().top,
-      width: () => placeholder.getBoundingClientRect().width,
-    },
-    {
-      borderRadius: () => getSourceBorderRadius(),
-      ease: 'none',
-      height: () => getHeroTargetRect(placeholder).height,
-      left: () => getHeroTargetRect(placeholder).left,
-      top: () => getHeroTargetRect(placeholder).top,
-      width: () => getHeroTargetRect(placeholder).width,
-    },
-  );
-
-  if (nativeVideo && nativeVideo.readyState < HTMLMediaElement.HAVE_METADATA) {
-    nativeVideo.addEventListener(
-      'loadedmetadata',
-      () => ScrollTrigger.refresh(),
-      { once: true },
-    );
-  }
+  heroMediaScrollTrigger = trigger;
 
   storeAnimation({
     kill: () => {
-      if (heroMediaScrollTrigger === timeline.scrollTrigger) {
-        heroMediaScrollTrigger = undefined;
-      }
-
-      timeline.scrollTrigger?.kill();
-      timeline.kill();
+      heroMediaScrollTrigger = undefined;
+      trigger.kill();
       section.classList.remove(HERO_ACTIVE_CLASS);
-      section.classList.remove(HERO_DOCKED_CLASS);
-      delete section.dataset.virturaHeroMotionInitialized;
-      media.classList.remove(HERO_FLOATING_CLASS);
-      placeholder.replaceWith(media);
-      gsap.set(media, {
-        clearProps: 'borderRadius,height,left,maxWidth,opacity,position,top,visibility,width',
-      });
+      media.classList.remove(HERO_EXPANDING_CLASS);
+      placeholder.remove();
+      gsap.set(media, { clearProps: 'height,left,top,width' });
     },
   });
 };
